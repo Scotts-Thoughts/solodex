@@ -434,6 +434,7 @@ export const unobtainable_moves = {
         "Surf",
         "Dark Pulse",
         "Waterfall",
+        "Swagger",
     ],
     "Ultra Sun and Ultra Moon": [
         "Earthquake",
@@ -463,6 +464,7 @@ export const unobtainable_moves = {
         "Superpower",
         "Knock Off",
         "Dragon Pulse",
+        "Swagger",
     ],
     "Sword and Shield": [
         "Giga Drain",

@@ -4,7 +4,7 @@ import {
   getAllPokemonForGame,
   getPokemonData,
   getNatureInfo,
-  getMajorBattles,
+  getScoutingBattles,
   getTrainer,
   displayName,
 } from '../data'
@@ -27,6 +27,7 @@ import {
 } from '../utils/damageCalc'
 import Combobox, { type ComboOption } from './Combobox'
 import TypeBadge, { TYPE_COLORS } from './TypeBadge'
+import { useGameData } from '../data/useGameData'
 import NatureSelector from './NatureSelector'
 import { trainerNameColor } from '../utils/trainerColor'
 import { getHomeSpriteUrl } from '../utils/sprites'
@@ -86,6 +87,9 @@ function minLevelToOutspeed(
 
 export default function StatsView({ selectedGame, initialPokemon }: Props) {
   const gen = parseInt(GAME_TO_GEN[selectedGame] ?? '1')
+  // Stays mounted while hidden (App), so the game can change before its tables
+  // have loaded: every memo that reads per-game data depends on this.
+  const dataReady = useGameData(selectedGame, { trainers: true })
 
   const [species, setSpecies] = useState(initialPokemon ?? '')
   const [level, setLevel]     = useState(50)
@@ -99,7 +103,8 @@ export default function StatsView({ selectedGame, initialPokemon }: Props) {
 
   const pokeData = useMemo(
     () => (species ? getPokemonData(species, selectedGame) : null),
-    [species, selectedGame],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [species, selectedGame, dataReady],
   )
 
   const natureMods = useMemo<NatureMods>(() => {
@@ -123,11 +128,13 @@ export default function StatsView({ selectedGame, initialPokemon }: Props) {
       sublabel: `#${String(p.national_dex_number).padStart(4, '0')} · ${p.type_1}${p.type_1 !== p.type_2 ? `/${p.type_2}` : ''}`,
       color: TYPE_COLORS[p.type_1] ?? '#6b7280',
     })),
-    [selectedGame],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [selectedGame, dataReady],
   )
 
   // ── Scouting ──────────────────────────────────────────────────────────────
-  const majorBattles = useMemo(() => getMajorBattles(selectedGame), [selectedGame])
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const majorBattles = useMemo(() => getScoutingBattles(selectedGame), [selectedGame, dataReady])
 
   const scouting = useMemo(() => {
     if (!pokeData) return []
@@ -161,10 +168,15 @@ export default function StatsView({ selectedGame, initialPokemon }: Props) {
   // Clear nothing on game switch — inputs are intentionally sticky, but a species
   // missing from the new game should reset the picker.
   useEffect(() => {
-    if (species && !getPokemonData(species, selectedGame)) setSpecies('')
-  }, [selectedGame, species])
+    if (dataReady && species && !getPokemonData(species, selectedGame)) setSpecies('')
+  }, [selectedGame, species, dataReady])
 
   const userSpeedInvest = gen <= 2 ? statExps.speed : evs.speed
+
+  const stepLevel = (dir: number, ctrl: boolean, shift: boolean) => {
+    const amt = ctrl && shift ? 10 : ctrl ? 5 : 1
+    setLevel(prev => Math.max(1, Math.min(100, prev + dir * amt)))
+  }
 
   // ── Render ──────────────────────────────────────────────────────────────────
   return (
@@ -190,6 +202,8 @@ export default function StatsView({ selectedGame, initialPokemon }: Props) {
             />
             <div className="flex items-center gap-2 mt-2">
               <label className="text-xs text-gray-500 flex-shrink-0">Level</label>
+              <button type="button" onClick={e => stepLevel(-1, e.ctrlKey, e.shiftKey)} disabled={level <= 1} title="−1 (Ctrl −5, Ctrl+Shift −10)"
+                className="text-gray-400 hover:text-white hover:bg-gray-600 bg-gray-700 rounded px-2 py-1 text-sm leading-none disabled:opacity-30 disabled:cursor-not-allowed flex-shrink-0">−</button>
               <input
                 type="number"
                 min={1}
@@ -201,6 +215,8 @@ export default function StatsView({ selectedGame, initialPokemon }: Props) {
                 }}
                 className="w-16 bg-gray-700 text-white text-sm rounded px-2 py-1 outline-none focus:ring-1 focus:ring-gray-500"
               />
+              <button type="button" onClick={e => stepLevel(1, e.ctrlKey, e.shiftKey)} disabled={level >= 100} title="+1 (Ctrl +5, Ctrl+Shift +10)"
+                className="text-gray-400 hover:text-white hover:bg-gray-600 bg-gray-700 rounded px-2 py-1 text-sm leading-none disabled:opacity-30 disabled:cursor-not-allowed flex-shrink-0">+</button>
             </div>
           </div>
 

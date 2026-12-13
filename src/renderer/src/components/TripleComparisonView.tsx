@@ -1,7 +1,7 @@
 import { useState, useEffect, useLayoutEffect, useMemo, useCallback, useRef } from 'react'
 import type { PokemonData } from '../types/pokemon'
 import { isMegaForm } from '../data/forms'
-import { getPokemonData, getGamesForPokemon, GEN_GROUPS, GAME_ABBREV, GAME_COLOR, getMoveData, getTmHmCode, getPokemonStatRanking, getPokemonTotalRanking, displayName, getPokemonDefenseMatchups } from '../data'
+import { getPokemonData, GEN_GROUPS, GAME_ABBREV, GAME_COLOR, getMoveData, getTmHmCode, getPokemonStatRanking, getPokemonTotalRanking, displayName, getPokemonDefenseMatchups } from '../data'
 import type { StatRankEntry } from '../data'
 import type { BaseStats as BaseStatsType, MoveData as MoveDataType } from '../types/pokemon'
 import TypeBadge from './TypeBadge'
@@ -663,16 +663,12 @@ export default function TripleComparisonView({ name1, name2, name3, selectedGame
 
   const genDatas = useMemo((): [GenGameData[], GenGameData[], GenGameData[]] => {
     return names.map(name => {
+      // Only the selected game's learnset: no merging in the other games of the
+      // generation, so no per-game badges (same as PokemonDetail).
+      const p = getPokemonData(name, selectedGame)
+      if (!p) return []
       const group = GEN_GROUPS.find(g => g.games.includes(selectedGame))
-      if (!group) return []
-      const available = getGamesForPokemon(name)
-      return group.games
-        .filter(g => available.includes(g))
-        .map(g => {
-          const p = getPokemonData(name, g)
-          return p ? { game: g, abbrev: GAME_ABBREV[g] ?? g, color: GAME_COLOR[g] ?? group.color, pokemon: p } : null
-        })
-        .filter(Boolean) as GenGameData[]
+      return [{ game: selectedGame, abbrev: GAME_ABBREV[selectedGame] ?? selectedGame, color: GAME_COLOR[selectedGame] ?? group?.color ?? '#888', pokemon: p }]
     }) as [GenGameData[], GenGameData[], GenGameData[]]
   }, [name1, name2, name3, selectedGame])
 

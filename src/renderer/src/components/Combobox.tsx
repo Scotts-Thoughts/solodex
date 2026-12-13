@@ -8,10 +8,13 @@ export interface ComboOption {
   badge?: string  // e.g. "★" for learnset moves
 }
 
+const CUSTOM_ID = '\u0000custom'
+
 /**
- * Searchable single-select combobox with keyboard navigation. Shows up to 80
- * options, filtered by label/sublabel as the user types. Shared by DamageView
- * and StatsView.
+ * Searchable single-select combobox with keyboard navigation. Shows up to
+ * `limit` (default 80) options, filtered by label/sublabel as the user types.
+ * With `onCustom`, typed text that matches no label exactly is offered as its
+ * own entry ("Use “…”"). Shared by DamageView and StatsView.
  */
 export default function Combobox({
   value,
@@ -19,12 +22,16 @@ export default function Combobox({
   onSelect,
   placeholder,
   className = '',
+  limit = 80,
+  onCustom,
 }: {
   value: string
   options: ComboOption[]
   onSelect: (id: string) => void
   placeholder: string
   className?: string
+  limit?: number
+  onCustom?: (text: string) => void
 }) {
   const [query, setQuery] = useState('')
   const [open, setOpen] = useState(false)
@@ -33,11 +40,20 @@ export default function Combobox({
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase()
-    if (!q) return options.slice(0, 80)
-    return options
+    if (!q) return options.slice(0, limit)
+    const hits = options
       .filter(o => o.label.toLowerCase().includes(q) || o.sublabel?.toLowerCase().includes(q))
-      .slice(0, 80)
-  }, [query, options])
+      .slice(0, limit)
+    if (onCustom && !options.some(o => o.label.toLowerCase() === q)) {
+      hits.push({ id: CUSTOM_ID, label: `Use “${query.trim()}”`, sublabel: 'Custom' })
+    }
+    return hits
+  }, [query, options, limit, onCustom])
+
+  const choose = (id: string) => {
+    if (id === CUSTOM_ID) onCustom?.(query.trim())
+    else onSelect(id)
+  }
 
   useEffect(() => { setHilite(0) }, [filtered])
 
@@ -48,12 +64,13 @@ export default function Combobox({
       else if (e.key === 'ArrowUp') { e.preventDefault(); setHilite(h => Math.max(h - 1, 0)) }
       else if (e.key === 'Enter') {
         e.preventDefault()
-        if (filtered[hilite]) { onSelect(filtered[hilite].id); setOpen(false); setQuery('') }
+        if (filtered[hilite]) { choose(filtered[hilite].id); setOpen(false); setQuery('') }
       } else if (e.key === 'Escape') { setOpen(false); setQuery('') }
     }
     window.addEventListener('keydown', handler)
     return () => window.removeEventListener('keydown', handler)
-  }, [open, filtered, hilite, onSelect])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, filtered, hilite, onSelect, onCustom, query])
 
   useEffect(() => {
     listRef.current?.querySelector(`[data-idx="${hilite}"]`)?.scrollIntoView({ block: 'nearest' })
@@ -83,7 +100,7 @@ export default function Combobox({
               data-idx={i}
               onMouseDown={e => {
                 e.preventDefault()
-                onSelect(opt.id)
+                choose(opt.id)
                 setOpen(false)
                 setQuery('')
               }}

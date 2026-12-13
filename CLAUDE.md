@@ -56,6 +56,8 @@ Single entry point for all data access. Only the small always-needed tables (mov
 
 `MOVE_GAME_OVERRIDES` patches individual move fields for one game where paired games in a generation differ (e.g. Hypnosis is 70% accurate in Diamond/Pearl, 60% in Platinum/HGSS). `getMoveData(name, game)` and `getMovesForGen(gen, game)` apply it; `moves.js` itself stays generation-keyed.
 
+`getScoutingBattles(game)` feeds the Stats tab's "outspeed levels" list from `SCOUTING_ORDER` (`data/scoutingBattles.ts`): a hand-curated story order of trainer ids per game (starter variants of one fight share an entry; optional rematches and post-game fights left out). Auto-grouping can't be used there because it merges first fights with their rematches. `data/__tests__/scoutingBattles.test.ts` checks every id exists; update the list if trainer ids are regenerated.
+
 `GAME_TO_TMHM_KEY` overrides the default gen-based TM/HM lookup for games where the TM list differs within a generation (e.g. X&Y uses `'6xy'` key — TM94 is Rock Smash in XY vs Secret Power in ORAS). Extra reverse mappings (e.g. Secret Power → TM94 in XY) are added manually after the auto-generated reverse lookup.
 
 ### Raw Data (`data_objects-main/`)

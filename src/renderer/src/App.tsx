@@ -23,6 +23,7 @@ import { useMapGames } from './map/pack'
 import UpdateBanner from './components/UpdateBanner'
 import { getAllPokemon, getGamesForPokemon, GAMES_WITH_TRAINERS, GAMES, GEN_GROUPS } from './data'
 import { useDragResize } from './hooks/useDragResize'
+import { carryTestSet } from './utils/carryTestSet'
 import { setTransparentExport, setExportToFolder, setExportFolder } from './utils/exportSettings'
 import { exportAllGraphicsForPokemon, exportVersusGraphics } from './utils/bulkExport'
 import { UnobtainableMovesContext, type UnobtainableMovesState } from './contexts/UnobtainableMovesContext'
@@ -335,11 +336,18 @@ export default function App() {
     setSelectedGame(prev => available.includes(prev) ? prev : (available[0] ?? ''))
   }, [selected])
 
-  // Reset the right-clicked move test set whenever the species changes. (Game
-  // changes intentionally keep it, so switching to the Damage tab — which may
-  // force a different game — doesn't wipe the selection.)
+  // When the species changes, keep the right-clicked move test set only within
+  // an evolution family, dropping moves the new species could no longer know
+  // (Defense Curl picked on Phanpy stays on Donphan). (Game changes
+  // intentionally keep it, so switching to the Damage tab — which may force a
+  // different game — doesn't wipe the selection.)
+  const testSetSpeciesRef = useRef(selected)
   useEffect(() => {
-    setMoveTestSet([])
+    const from = testSetSpeciesRef.current
+    testSetSpeciesRef.current = selected
+    if (from === selected) return
+    setMoveTestSet(prev => carryTestSet(prev, from, selected, selectedGame))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selected])
 
   // Clear compare modes when navigating to a different species via normal selection
@@ -367,6 +375,9 @@ export default function App() {
   // so its edits survive tab switches; it is not built at startup.
   const [damageVisited, setDamageVisited] = useState(false)
   if (viewMode === 'damage' && !damageVisited) setDamageVisited(true)
+  // The Stats tab does the same, so its level / IV / EV / nature inputs survive.
+  const [statsVisited, setStatsVisited] = useState(false)
+  if (viewMode === 'stats' && !statsVisited) setStatsVisited(true)
 
   const gamesForToggle =
     (viewMode === 'trainers' || viewMode === 'damage') ? GAMES_WITH_TRAINERS
@@ -724,16 +735,9 @@ export default function App() {
               onChangeGame={setSelectedGame}
             />
           </div>
-        ) : viewMode === 'stats' ? (
-          <div className="flex-1 overflow-hidden">
-            <StatsView
-              selectedGame={selectedGame}
-              initialPokemon={selected}
-            />
-          </div>
-        ) : viewMode === 'damage' ? (
-          // Rendered separately below — kept mounted across tab switches so the
-          // calculator's edits survive navigating away and back.
+        ) : viewMode === 'stats' || viewMode === 'damage' ? (
+          // Rendered separately below — kept mounted across tab switches so
+          // the user's inputs survive navigating away and back.
           null
         ) : viewMode === 'evs' ? (
           <div className="flex-1 overflow-hidden">
@@ -877,6 +881,14 @@ export default function App() {
         {/* Damage calculator stays mounted across tab switches (hidden, not
             unmounted) so the user's in-progress edits are preserved and they
             return right where they left off. */}
+        {statsVisited && (
+          <div className={viewMode === 'stats' && !gameLoading ? 'flex-1 overflow-hidden' : 'hidden'}>
+            <StatsView
+              selectedGame={selectedGame}
+              initialPokemon={selected}
+            />
+          </div>
+        )}
         {damageVisited && (
           <div className={viewMode === 'damage' && !gameLoading ? 'flex-1 overflow-hidden' : 'hidden'}>
             <DamageView

@@ -19,6 +19,7 @@ import type { PokemonData, MoveData, PokemonListEntry, EvolutionEntry, Trainer, 
 import { classifyForm, isMegaForm } from './forms'
 import { GAMES, GAME_TO_GEN } from './games'
 import { SPECIES_ALIASES, DISPLAY_NAMES, normalizePokedex } from './speciesIndex'
+import { SCOUTING_ORDER } from './scoutingBattles'
 
 export { GAMES, GEN_GROUPS, GAME_COLOR, GAME_ABBREV, GAME_TO_GEN } from './games'
 export type { GameName } from './games'
@@ -1354,6 +1355,29 @@ export function getMajorBattles(game: string): MajorBattle[] {
 
   battles.sort((a, b) => a.maxLevel - b.maxLevel)
   return battles
+}
+
+/**
+ * The battles the Stats tab scouts, in story order (`SCOUTING_ORDER`). Games
+ * without a curated list fall back to `getMajorBattles`. Ids missing from the
+ * game's trainer table are skipped.
+ */
+export function getScoutingBattles(game: string): MajorBattle[] {
+  const order = SCOUTING_ORDER[game]
+  if (!order) return getMajorBattles(game)
+  const out: MajorBattle[] = []
+  for (const entry of order) {
+    const found = entry.ids.map(id => getTrainer(game, id)).filter((t): t is Trainer => !!t && t.party.length > 0)
+    if (found.length === 0) continue
+    out.push({
+      id: found[0].id,
+      name: entry.name,
+      trainerIds: found.map(t => t.id),
+      maxLevel: Math.max(...found.flatMap(t => t.party.map(p => p.level))),
+      trainerClass: found[0].trainer_class,
+    })
+  }
+  return out
 }
 
 /** Returns a runner's full learnset for a game with source tags. */

@@ -101,14 +101,14 @@ function buildLearnset(data: PokemonData): Set<string> {
  * All damaging moves available up to and including this generation, including
  * variable / fixed-damage moves (the calculator resolves them).
  */
-function buildDamagingMoves(gen: number, game: string): Array<{ name: string; type: string; power: number | null; category: string }> {
+function buildMoveList(gen: number, game: string): Array<{ name: string; type: string; power: number | null; category: string }> {
+  // Status moves are listed too (a slot can hold any move the Pokémon knows);
+  // the engine reports them as dealing no damage.
   const cap = Math.min(gen, 5)
   const map = new Map<string, { type: string; power: number | null; category: string }>()
   for (let g = 1; g <= cap; g++) {
     for (const { name, data } of getMovesForGen(String(g), game)) {
-      if (String(data.category).toLowerCase() !== 'status') {
-        map.set(name, { type: data.type, power: data.power, category: data.category })
-      }
+      map.set(name, { type: data.type, power: data.power, category: data.category })
     }
   }
   return [...map.entries()]
@@ -158,6 +158,9 @@ export default function DamageView({ selectedGame, initialPokemon, initialTraine
   const [statsLocked, setStatsLocked] = useState(false)
   const [moves, setMoves]         = useState<string[]>(() => padMoves(initialMoves))
   const [heldItem, setHeldItem]   = useState('')
+  // Typed item names that aren't in the engine's table (Leftovers in gen 2 is
+  // in it, but anything the user types is kept as-is and simply has no effect).
+  const [customItemName, setCustomItemName] = useState('')
   const [playerGender, setPlayerGender] = useState<'M' | 'F' | 'N'>('M')
   const [ability, setAbility]     = useState('')
   const [badges, setBadges]       = useState<Set<string>>(() => allBadgeIds(selectedGame))
@@ -191,9 +194,30 @@ export default function DamageView({ selectedGame, initialPokemon, initialTraine
   // ── Derived data ──────────────────────────────────────────────────────────
   const playerPokeData = useMemo(() => (species ? getPokemonData(species, selectedGame) : null), [species, selectedGame, dataReady])
   const trainer = useMemo(() => (trainerId ? getTrainer(selectedGame, trainerId) : null), [trainerId, selectedGame, dataReady])
-  const damagingMoves = useMemo(() => buildDamagingMoves(gen, selectedGame), [gen, selectedGame])
+  const allMoveList = useMemo(() => buildMoveList(gen, selectedGame), [gen, selectedGame])
   const learnset = useMemo(() => (playerPokeData ? buildLearnset(playerPokeData) : new Set<string>()), [playerPokeData])
   const items = useMemo(() => itemsForGen(gen), [gen])
+  const heldItemLabel = heldItem ? (items.some(i => i.id === heldItem) ? itemName(heldItem) : customItemName || heldItem) : ''
+  // Item picker: the kinds the calculator models keep their own category; the
+  // rest (and berries before Natural Gift) go under Miscellaneous.
+  const itemOptions = useMemo((): ComboOption[] => {
+    const isMisc = (kind: string) => kind === 'recovery' || kind === 'battle' || kind === 'nobattle' || (kind === 'berry' && gen < 4)
+    const out: ComboOption[] = []
+    for (const misc of [false, true]) {
+      for (const kind of ITEM_KIND_ORDER) {
+        if (isMisc(kind) !== misc) continue
+        const group = items.filter(i => i.kind === kind && (kind !== 'species' || !playerPokeData || !i.species || i.species.includes(species)))
+        const category = misc ? 'Miscellaneous' : kind === 'berry' ? 'Berries (Natural Gift)' : ITEM_KIND_LABEL[kind]
+        for (const i of group) {
+          const extra = i.type && (kind === 'typeboost' || kind === 'resistberry') ? ` (${i.type})`
+            : i.naturalGift && gen >= 4 ? ` (${i.naturalGift.type} ${i.naturalGift.power})`
+            : kind === 'nobattle' && gen >= 4 && flingPowerOf(i.id, gen) >= 60 ? ` (Fling ${flingPowerOf(i.id, gen)})` : ''
+          out.push({ id: i.id, label: `${i.name}${extra}`, sublabel: category })
+        }
+      }
+    }
+    return out
+  }, [items, gen, playerPokeData, species])
   const abilityChoices = useMemo(() => {
     if (!playerPokeData || gen < 3) return []
     const list = [...playerPokeData.abilities]
@@ -220,17 +244,17 @@ export default function DamageView({ selectedGame, initialPokemon, initialTraine
   }, [selectedGame, dataReady])
 
   const moveOptions = useMemo((): ComboOption[] => {
-    const inLearnset = damagingMoves.filter(m => learnset.has(m.name))
-    const notInLearnset = damagingMoves.filter(m => !learnset.has(m.name))
-    const toOption = (m: typeof damagingMoves[0], inSet: boolean): ComboOption => ({
+    const inLearnset = allMoveList.filter(m => learnset.has(m.name))
+    const notInLearnset = allMoveList.filter(m => !learnset.has(m.name))
+    const toOption = (m: typeof allMoveList[0], inSet: boolean): ComboOption => ({
       id: m.name,
       label: m.name,
-      sublabel: `${m.type} · ${m.power ?? 'var'}`,
+      sublabel: String(m.category).toLowerCase() === 'status' ? `${m.type} · Status` : `${m.type} · ${m.power ?? 'var'}`,
       color: TYPE_COLORS[m.type] ?? '#6b7280',
       badge: inSet ? '★' : undefined,
     })
     return [...inLearnset.map(m => toOption(m, true)), ...notInLearnset.map(m => toOption(m, false))]
-  }, [damagingMoves, learnset])
+  }, [allMoveList, learnset])
 
   // ── Effects ───────────────────────────────────────────────────────────────
 
@@ -303,7 +327,7 @@ export default function DamageView({ selectedGame, initialPokemon, initialTraine
 
   useEffect(() => { setStatsLocked(false) }, [selectedGame])
   useEffect(() => { setBadges(allBadgeIds(selectedGame)) }, [selectedGame])
-  useEffect(() => { setHeldItem(prev => (items.some(i => i.id === prev) ? prev : '')) }, [items])
+  useEffect(() => { setHeldItem(prev => (items.some(i => i.id === prev) || (prev && prev === itemId(customItemName)) ? prev : '')) }, [items]) // eslint-disable-line react-hooks/exhaustive-deps
   // Player gender (Rivalry): forced for single-gender / genderless species, else kept.
   const genderRatio = playerPokeData?.gender_ratio ?? null
   useEffect(() => {
@@ -415,7 +439,7 @@ export default function DamageView({ selectedGame, initialPokemon, initialTraine
       await exportSpreadCardImage({
         species, dexNumber: playerPokeData.national_dex_number, type1: playerPokeData.type_1, type2: playerPokeData.type_2,
         game: selectedGame, gen, level, baseStats: playerPokeData.base_stats, stats, ivs, evs, dvs, statExps, natureName, natureMods,
-        heldItemName: heldItem ? itemName(heldItem) : null, badges, statsLocked,
+        heldItemName: heldItem ? heldItemLabel : null, badges, statsLocked,
       })
     } catch (err) {
       console.error('Export failed:', err)
@@ -515,20 +539,21 @@ export default function DamageView({ selectedGame, initialPokemon, initialTraine
             {gen >= 2 && (
               <div className="flex items-center gap-2 mt-2">
                 <label className="text-xs text-gray-500 flex-shrink-0 w-10">Item</label>
-                <select value={heldItem} onChange={e => setHeldItem(e.target.value)}
-                  className="flex-1 bg-gray-700 text-white text-sm rounded px-2 py-1 outline-none focus:ring-1 focus:ring-gray-500">
-                  <option value="">— none —</option>
-                  {ITEM_KIND_ORDER.map(kind => {
-                    const group = items.filter(i => i.kind === kind && (kind !== 'species' || !playerPokeData || !i.species || i.species.includes(species)))
-                    if (group.length === 0) return null
-                    const label = kind === 'berry' && gen >= 4 ? 'Berries (Natural Gift)' : ITEM_KIND_LABEL[kind]
-                    return (
-                      <optgroup key={kind} label={label}>
-                        {group.map(i => <option key={i.id} value={i.id}>{i.name}{i.type && (kind === 'typeboost' || kind === 'resistberry') ? ` (${i.type})` : i.naturalGift && gen >= 4 ? ` (${i.naturalGift.type} ${i.naturalGift.power})` : kind === 'nobattle' && gen >= 4 && flingPowerOf(i.id, gen) >= 60 ? ` (Fling ${flingPowerOf(i.id, gen)})` : ''}</option>)}
-                      </optgroup>
-                    )
-                  })}
-                </select>
+                <Combobox
+                  className="flex-1 min-w-0"
+                  value={heldItemLabel}
+                  options={itemOptions}
+                  limit={1000}
+                  onSelect={id => { setHeldItem(id); setCustomItemName('') }}
+                  onCustom={text => {
+                    const id = itemId(text)
+                    if (!id) return
+                    const known = items.some(i => i.id === id)
+                    setHeldItem(id)
+                    setCustomItemName(known ? '' : text)
+                  }}
+                  placeholder="— none — (type any item)"
+                />
                 {heldItem && <button onClick={() => setHeldItem('')} className="text-gray-600 hover:text-gray-400 text-xs leading-none w-4 flex-shrink-0" title="Clear item">✕</button>}
               </div>
             )}

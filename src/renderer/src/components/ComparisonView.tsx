@@ -1,6 +1,6 @@
 import { useState, useEffect, useLayoutEffect, useMemo, useCallback, useRef } from 'react'
 import type { PokemonData } from '../types/pokemon'
-import { getPokemonData, getGamesForPokemon, GEN_GROUPS, GAME_ABBREV, GAME_COLOR, getMoveData, getTmHmCode, getPokemonStatRanking, getPokemonTotalRanking, getPokemonBulkRanking, getPokemonWbstRanking, getPokemonUbst, getPokemonUbstRanking, displayName, splitFormName, getPokemonDefenseMatchups } from '../data'
+import { getPokemonData, GEN_GROUPS, GAME_ABBREV, GAME_COLOR, getMoveData, getTmHmCode, getPokemonStatRanking, getPokemonTotalRanking, getPokemonBulkRanking, getPokemonWbstRanking, getPokemonUbst, getPokemonUbstRanking, displayName, splitFormName, getPokemonDefenseMatchups } from '../data'
 import type { StatRankEntry, BulkKind } from '../data'
 import { useShowBulk } from '../contexts/ShowBulkContext'
 import { useShowWbst } from '../contexts/ShowWbstContext'
@@ -1042,29 +1042,21 @@ export default function ComparisonView({ leftName, rightName, selectedGame, onSe
   const rightPokemon = useMemo(() => getPokemonData(rightName, selectedGame), [rightName, selectedGame])
 
   const leftGenData = useMemo((): GenGameData[] => {
+    // Only the selected game's learnset: no merging in the other games of the
+    // generation, so no per-game badges (same as PokemonDetail).
+    const p = getPokemonData(leftName, selectedGame)
+    if (!p) return []
     const group = GEN_GROUPS.find(g => g.games.includes(selectedGame))
-    if (!group) return []
-    const available = getGamesForPokemon(leftName)
-    return group.games
-      .filter(g => available.includes(g))
-      .map(g => {
-        const p = getPokemonData(leftName, g)
-        return p ? { game: g, abbrev: GAME_ABBREV[g] ?? g, color: GAME_COLOR[g] ?? group.color, pokemon: p } : null
-      })
-      .filter(Boolean) as GenGameData[]
+    return [{ game: selectedGame, abbrev: GAME_ABBREV[selectedGame] ?? selectedGame, color: GAME_COLOR[selectedGame] ?? group?.color ?? '#888', pokemon: p }]
   }, [leftName, selectedGame])
 
   const rightGenData = useMemo((): GenGameData[] => {
+    // Only the selected game's learnset: no merging in the other games of the
+    // generation, so no per-game badges (same as PokemonDetail).
+    const p = getPokemonData(rightName, selectedGame)
+    if (!p) return []
     const group = GEN_GROUPS.find(g => g.games.includes(selectedGame))
-    if (!group) return []
-    const available = getGamesForPokemon(rightName)
-    return group.games
-      .filter(g => available.includes(g))
-      .map(g => {
-        const p = getPokemonData(rightName, g)
-        return p ? { game: g, abbrev: GAME_ABBREV[g] ?? g, color: GAME_COLOR[g] ?? group.color, pokemon: p } : null
-      })
-      .filter(Boolean) as GenGameData[]
+    return [{ game: selectedGame, abbrev: GAME_ABBREV[selectedGame] ?? selectedGame, color: GAME_COLOR[selectedGame] ?? group?.color ?? '#888', pokemon: p }]
   }, [rightName, selectedGame])
 
   const [exporting, setExporting] = useState(false)
